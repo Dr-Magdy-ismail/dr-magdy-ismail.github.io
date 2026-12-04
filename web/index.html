@@ -194,6 +194,17 @@ details.qa{background:#F5F9FF}
   </div>
 
   <div id="homeMain" style="display:none">
+    <div class="card" id="shareCard" style="display:none">
+      <h2>🩺 متابعة مع العيادة</h2>
+      <p style="margin-top:0">علشان د. مجدي يتابع حملك من العيادة، البيانات اللي بتسجليها في التطبيق (الحمل، الأدوية، القياسات، حركة البيبي، المواعيد، وأسئلتك) هتتبعت للعيادة ويشوفها الدكتور بس.</p>
+      <label>رقم موبايلك (عشان العيادة تعرفك)</label>
+      <input id="shPhone" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
+      <div class="row" style="margin-top:10px">
+        <button onclick="shareYes()">✓ موافقة</button>
+        <button class="btn2" onclick="shareNo()">لا، على موبايلي بس</button>
+      </div>
+      <p class="muted" style="margin-bottom:0">تقدري توقفي المشاركة في أي وقت من «بياناتي» في تبويب العيادة، وساعتها بياناتك بتتمسح من عند العيادة.</p>
+    </div>
     <div class="card">
       <div class="row between">
         <div>
@@ -388,7 +399,7 @@ details.qa{background:#F5F9FF}
       <button class="btn2 btn-sm" onclick="document.getElementById('impFile').click()">استرجاع</button>
       <input type="file" id="impFile" accept=".json" style="display:none" onchange="importData(this)">
     </div>
-    <p class="muted" style="margin-bottom:0">🔒 بياناتك محفوظة على موبايلك بس — مش بتتبعت لأي حد.</p>
+    <div id="shareInfo" class="muted" style="margin-top:8px"></div>
   </div>
 </section>
 </main>
@@ -508,7 +519,51 @@ function load(){
   try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d) return Object.assign(blank(), d); }catch(e){}
   return blank();
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("مش قادر أحفظ على الجهاز ده"); } syncReminders(); }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast("مش قادر أحفظ على الجهاز ده"); } syncReminders(); queueSync(); }
+
+/* ---------- مشاركة البيانات مع العيادة (بعد موافقة المريضة) ----------
+   البيانات بتتبعت لقاعدة بيانات العيادة (Supabase) والدكتور بس اللي بيقراها.
+   كل موبايل ليه رقم تعريف + سر عشوائي محفوظين عليه بس، فمحدش يقدر يعدّل بيانات حد تاني. */
+const SYNC = { url: "", key: "" };   // بيتملوا بعد عمل مشروع Supabase
+const SKEY = KEY + "_sync";
+function rndHex(n){ const a=new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(16).padStart(2,"0")).join(""); }
+function syncIdent(){
+  let s=null; try{ s=JSON.parse(localStorage.getItem(SKEY)); }catch(e){}
+  if(!s||!s.id||!s.secret){
+    const h=rndHex(16);
+    s={ id: h.slice(0,8)+"-"+h.slice(8,12)+"-4"+h.slice(13,16)+"-"+((parseInt(h[16],16)&3)|8).toString(16)+h.slice(17,20)+"-"+h.slice(20,32), secret: rndHex(24) };
+    try{ localStorage.setItem(SKEY, JSON.stringify(s)); }catch(e){}
+  }
+  return s;
+}
+function sharing(){ return !!(SYNC.url && S.share && S.share.ok && S.profile); }
+function sbRpc(fn, body){
+  return fetch(SYNC.url+"/rest/v1/rpc/"+fn, { method:"POST", headers:{ "apikey":SYNC.key, "Authorization":"Bearer "+SYNC.key, "Content-Type":"application/json" }, body:JSON.stringify(body) })
+    .then(r=>{ if(!r.ok) throw new Error("sync "+r.status); });
+}
+let _syncT=null;
+function queueSync(){ if(!sharing()) return; clearTimeout(_syncT); _syncT=setTimeout(pushSync, 3000); }
+function pushSync(){
+  if(!sharing() || !navigator.onLine) return;
+  const id=syncIdent(), d=Object.assign({}, S); delete d.share; delete d.notifAsked;
+  sbRpc("sync_patient", { p_id:id.id, p_secret:id.secret, p_name:S.profile.name||"", p_phone:(S.share.phone||""), p_edd:S.profile.edd||null, p_data:d })
+    .catch(e=>console.warn(e));
+}
+function shareYes(){
+  const ph=($("shPhone").value||"").replace(/[^0-9+]/g,"");
+  if(ph && !/^(\+?20)?0?1[0-25]\d{8}$/.test(ph)){ toast("رقم الموبايل مش مظبوط، راجعيه"); return; }
+  S.share={ ok:true, at:new Date().toISOString(), phone:ph };
+  save(); pushSync(); render(); toast("تمام ✓ العيادة هتتابع معاكي");
+}
+function shareNo(){ S.share={ ok:false, at:new Date().toISOString() }; save(); render(); }
+function shareStop(){
+  if(!confirm("توقفي مشاركة بياناتك مع العيادة؟ بياناتك هتتمسح من عند العيادة وتفضل على موبايلك بس.")) return;
+  const id=syncIdent();
+  if(SYNC.url) sbRpc("delete_patient", { p_id:id.id, p_secret:id.secret }).catch(e=>console.warn(e));
+  S.share={ ok:false, at:new Date().toISOString() }; save(); render(); toast("وقفنا المشاركة");
+}
+function shareAsk(){ delete S.share; save(); go("home"); render(); }
+window.addEventListener("online", ()=>queueSync());
 const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const DAY = 86400000;
@@ -1212,6 +1267,11 @@ function render(){
     : '<p class="muted">اكتبي بيانات الحمل في الرئيسية الأول.</p>';
   // بياناتي
   $("myData").innerHTML = p? "الاسم: "+esc(S.profile.name||"—")+"<br>موعد الولادة المتوقع: "+p.edd.toLocaleDateString("ar-EG")+"<br>الفصيلة: "+(S.profile.rh==="neg"?"سالب":S.profile.rh==="pos"?"موجب":"غير محددة") : "لسه ما سجلتيش بيانات الحمل.";
+  // مشاركة البيانات مع العيادة
+  $("shareCard").style.display = (SYNC.url && p && !S.share)? "block":"none";
+  $("shareInfo").innerHTML = !SYNC.url? "🔒 بياناتك محفوظة على موبايلك بس — مش بتتبعت لأي حد."
+    : sharing()? '🩺 بياناتك بتتشارك مع عيادة '+esc(CLINIC.doctor)+' والدكتور بس اللي بيشوفها. <button class="btn2 btn-sm" onclick="shareStop()">إيقاف المشاركة</button>'
+    : '🔒 بياناتك محفوظة على موبايلك بس. <button class="btn2 btn-sm" onclick="shareAsk()">شاركيها مع العيادة</button>';
   // تنبيه الضغط في الرئيسية (لو آخر قياس في آخر 3 أيام عالي)
   const lb=lastBp(); const recent=lb && (today0()-parseD(lb.date))/DAY<=3;
   $("homeBp").innerHTML = recent && bpLevel(lb)? bpAlertHtml(lb) : "";
@@ -1338,7 +1398,7 @@ applyClinicUI();
 render();
 setInterval(()=>{ if(K) renderKick(); },30000);
 refreshContent();
-syncReminders(); refreshNotifState();
+syncReminders(); refreshNotifState(); queueSync();
 </script>
 </body>
 </html>

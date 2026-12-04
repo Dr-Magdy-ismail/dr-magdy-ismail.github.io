@@ -33,6 +33,7 @@ jobs:
           mkdir -p _site/app
           cp pages/index.html _site/index.html
           cp web/index.html web/faq.js web/sw.js web/manifest.json web/logo.png web/icon-192.png web/icon-512.png web/apple-touch-icon.png _site/app/
+          mkdir -p _site/clinic && cp web/clinic.html _site/clinic/index.html && cp web/logo.png web/icon-192.png _site/clinic/
           node --check _site/app/faq.js
           touch _site/.nojekyll
       - uses: actions/upload-pages-artifact@v4
