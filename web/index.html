@@ -524,7 +524,7 @@ function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ t
 /* ---------- مشاركة البيانات مع العيادة (بعد موافقة المريضة) ----------
    البيانات بتتبعت لقاعدة بيانات العيادة (Supabase) والدكتور بس اللي بيقراها.
    كل موبايل ليه رقم تعريف + سر عشوائي محفوظين عليه بس، فمحدش يقدر يعدّل بيانات حد تاني. */
-const SYNC = { url: "", key: "" };   // بيتملوا بعد عمل مشروع Supabase
+const SYNC = { url: "https://hyvpegyplgrgucsgnmhx.supabase.co", key: "sb_publishable_VDd6CuEyA7R_ddZC56Q6qg_FaH7FEpo" };   // بيتملوا بعد عمل مشروع Supabase
 const SKEY = KEY + "_sync";
 function rndHex(n){ const a=new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a,b=>b.toString(16).padStart(2,"0")).join(""); }
 function syncIdent(){
